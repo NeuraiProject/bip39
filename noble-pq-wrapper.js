@@ -29,16 +29,15 @@ export function strictDestination(version, pubkey) {
     return concatBytes(Uint8Array.of(version), commitment);
 }
 
-export function receptionKeypair(seedHex, network, destination, suite, rotation) {
+// One fixed ML-KEM key pair per address: nothing but the seed, the network and
+// the exact destination enters the derivation.
+export function receptionKeypair(seedHex, network, destination, suite) {
     if (!/^[0-9a-f]{128}$/i.test(seedHex)) throw new Error('Enter a 64-byte BIP39 seed');
     if (!Object.hasOwn(genesis, network) || !suites.has(suite)) throw new Error('Unknown network or ML-KEM suite');
     const validID = destination[0] === 0 && destination.length === 21 ||
         (destination[0] === 2 || destination[0] === 3) && destination.length === 33;
     if (!validID) throw new Error('Invalid DePIN destination');
-    if (!Number.isInteger(rotation) || rotation < 0 || rotation > 0xffffffff) throw new Error('Invalid key rotation');
-    const counter = new Uint8Array(4);
-    new DataView(counter.buffer).setUint32(0, rotation, false);
-    const info = concatBytes(hexToBytes(genesis[network]), destination, counter);
+    const info = concatBytes(hexToBytes(genesis[network]), destination);
     const salt = utf8ToBytes('Neurai/DePIN/' + suite + '/receive/v1');
     const seed = hexToBytes(seedHex);
     const kemSeed = hkdf(sha512, seed, salt, info, 64);

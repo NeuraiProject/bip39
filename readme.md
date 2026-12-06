@@ -26,11 +26,11 @@ Neurai integrates Post-Quantum cryptography for enhanced security.
 
 ML-KEM (FIPS 203) is the NIST post-quantum key-encapsulation mechanism. ML-DSA-44 signs transactions. ML-KEM lets a sender establish a shared secret with the holder of a public key, so DePIN messages can be encrypted for the owner of an address. The two use separate key pairs: an ML-KEM key cannot sign, and an address signing key cannot be used with ML-KEM.
 
-The tool derives an ML-KEM key pair for each address from the BIP39 seed. Restoring the mnemonic and passphrase restores the same keys. Select a Neurai network under **Coin**, then choose ML-KEM-512, ML-KEM-768 or ML-KEM-1024 under **DePIN reception keys** together with the address and key rotation. The **XNA - Neurai ECDSA + ML-KEM** presets under **Coin** select both at once. Share only the public key. The 64-byte private seed and the expanded private key can decrypt messages, so keep them secret.
+The tool derives one fixed ML-KEM key pair for each address from the BIP39 seed. Restoring the mnemonic and passphrase restores the same keys. Select a Neurai network under **Coin**, then choose ML-KEM-512, ML-KEM-768 or ML-KEM-1024 under **DePIN reception keys** together with the address. The **XNA - Neurai ECDSA + ML-KEM** presets under **Coin** select both at once. Share only the public key. The 64-byte private seed and the expanded private key can decrypt messages, so keep them secret.
 
 ```text
 salt     = "Neurai/DePIN/" || suite || "/receive/v1"
-info     = genesis_hash || destination_id || uint32_be(rotation)
+info     = genesis_hash || destination_id
 kem_seed = HKDF-SHA512(IKM = bip39_seed, salt, info, L = 64)   # d || z for ML-KEM.KeyGen
 ```
 

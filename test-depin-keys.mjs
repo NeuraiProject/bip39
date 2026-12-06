@@ -13,7 +13,7 @@ for (const vector of vectors) {
     const destination = Buffer.from(vector.destination, 'hex');
     for (const [suite, expected] of Object.entries(vector.suites)) {
         const kem = suites[suite];
-        const pair = receptionKeypair(seed.toString('hex'), vector.network, destination, suite, vector.rotation);
+        const pair = receptionKeypair(seed.toString('hex'), vector.network, destination, suite);
         const info = Buffer.from(vector.info, 'hex');
         const reference = hkdfSync('sha512', seed, Buffer.from('Neurai/DePIN/' + suite + '/receive/v1'), info, 64);
         assert.equal(Buffer.from(reference).toString('hex'), expected.kemSeed);
@@ -26,7 +26,7 @@ for (const vector of vectors) {
         count++;
     }
 }
-assert.equal(count, 36);
+assert.equal(count, 18);
 assert.throws(() => receptionKeypair('', 'testnet', Buffer.alloc(21), 'ML-KEM-512', 0));
 assert.throws(() => receptionKeypair(seed.toString('hex'), 'testnet', Buffer.alloc(33, 1), 'ML-KEM-512', 0));
-console.log('Verified 36 DePIN recovery vectors and KEM round trips.');
+console.log('Verified 18 DePIN recovery vectors and KEM round trips.');

@@ -1,3 +1,9 @@
+# 0.5.6.8
+
+* Add DePIN reception keys: one ML-KEM-512, ML-KEM-768 or ML-KEM-1024 key pair per address, derived from the BIP39 seed with HKDF-SHA512 (`Neurai/DePIN/<suite>/receive/v1`, info = genesis hash || destination id)
+* A key pair belongs to one address for good: the derivation has no key rotation counter, and a compromised address is replaced by another address
+* Add 18 recovery vectors (two networks, three address families, three suites) in `tests/depin-recovery-v1.json`, checked by `node test-depin-keys.mjs`
+
 # 0.5.6.7
 
 * Update Neurai PostQuantum address generation to use the default AuthScript witness v1 commitment tagged with `NeuraiAuthScript`

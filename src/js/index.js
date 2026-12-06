@@ -2345,7 +2345,6 @@
             var account = depinNumber("account", 0x7fffffff);
             var change = depinNumber("chain", 1);
             var index = depinNumber("index", 0x7fffffff);
-            var rotation = depinNumber("rotation", 0xffffffff);
             var version = Number($("#depin-family").val());
             var coin = config.testnet ? 1 : config.legacy ? 0 : 1900;
             var chainName = config.testnet ? "testnet" : "mainnet";
@@ -2373,7 +2372,7 @@
             if (version === 3) {
                 address = strictDepinAddress(destination, config.testnet);
             }
-            var pair = NoblePQ.receptionKeypair(depinSeed, chainName, destination, suite, rotation);
+            var pair = NoblePQ.receptionKeypair(depinSeed, chainName, destination, suite);
             $("#depin-path").val(path);
             $("#depin-address").val(address);
             $("#depin-public").val(nip022_bytesToHex(pair.publicKey));
