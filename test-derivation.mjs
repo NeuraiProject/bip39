@@ -2,12 +2,13 @@
 // Implements CKDer_PQ: HMAC-SHA512("Neurai PQ seed", bip39_seed) for master,
 // then HMAC-SHA512(cc_parent, 0x00 || pq_seed_parent || ser32(index)) for each child.
 // All derivation levels are hardened (index >= 0x80000000).
+import assert from 'node:assert/strict';
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
 import { createHash, createHmac, pbkdf2Sync } from 'crypto';
 
 const isTestnet = process.argv.includes('--testnet') || process.argv.includes('testnet');
 const networkName = isTestnet ? 'testnet' : 'mainnet';
-const hrp = isTestnet ? 'tnq' : 'nq';
+const hrp = isTestnet ? 'tpq' : 'pq';
 const PQ_PURPOSE   = 100;
 const PQ_COIN_TYPE = isTestnet ? 1 : 1900;
 const PQ_ACCOUNT   = 0;
@@ -86,7 +87,7 @@ function taggedHash(tag, msg) {
     return createHash('sha256').update(Buffer.concat([tagHash, tagHash, Buffer.from(msg)])).digest();
 }
 
-const preimage = Buffer.concat([Buffer.from([0x01, 0x01]), keyHash, witnessScriptHash]);
+const preimage = Buffer.concat([Buffer.from([0x02, 0x01]), keyHash, witnessScriptHash]);
 const commitment = taggedHash('NeuraiAuthScript', preimage);
 console.log('7. AuthScript commitment:', commitment.toString('hex'));
 
@@ -148,9 +149,12 @@ function bech32mEncode(value, data) {
 }
 
 const data5bit = convertBits(commitment, 8, 5, true);
-const witnessVersion = 1;
+const witnessVersion = 2;
 const address = bech32mEncode(hrp, [witnessVersion, ...data5bit]);
 
+assert.equal(address, isTestnet
+    ? 'tpq1z6pxn8nrz23rfzv33jr5y0gxqddwr7xaxu69dce9degxrpc7lrvwqr9gcg9'
+    : 'pq1z45xeaezkwxvlmh7744n7hhcdlkgd26d73gw7lfn4xaxfm4ej9a2splyegz');
 console.log(`\n8. Final PQ ${networkName} Address:`, address);
 
 // 9. xpqpriv / tpqpriv master extended key (74-byte padded layout)

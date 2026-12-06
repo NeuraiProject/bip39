@@ -4,6 +4,7 @@
     var mnemonics = { "english": new Mnemonic("english") };
     var mnemonic = mnemonics["english"];
     var seed = null;
+    var depinSeed = null;
     var bip32RootKey = null;
     var bip32ExtendedKey = null;
     var network = libs.bitcoin.networks.neurai;
@@ -206,6 +207,31 @@
         hidePending();
         hideValidationError();
         populateNetworkSelect();
+        configureDepinNetwork();
+        $("#depin-account, #depin-chain").on("input change", function () {
+            if (isPQNetwork()) {
+                DOM.bip100account.val($("#depin-account").val());
+                DOM.bip100change.val($("#depin-chain").val());
+            } else if (strictEcdsaSelected()) {
+                DOM.bip84account.val($("#depin-account").val());
+                DOM.bip84change.val($("#depin-chain").val());
+            } else return;
+            if (bip32RootKey) calcForDerivationPath();
+        });
+        DOM.bip100account.add(DOM.bip100change).on("input", function () {
+            if (!isPQNetwork()) return;
+            $("#depin-account").val(DOM.bip100account.val());
+            $("#depin-chain").val(DOM.bip100change.val());
+            if (bip32RootKey) calcForDerivationPath();
+        });
+        DOM.bip84account.add(DOM.bip84change).on("input", function () {
+            if (!strictEcdsaSelected()) return;
+            $("#depin-account").val(DOM.bip84account.val());
+            $("#depin-chain").val(DOM.bip84change.val());
+            updateDepinKeys();
+        });
+        $("#depin-keys select").on("change", updateDepinKeys);
+        $("#depin-keys input[type=number]").on("input", updateDepinKeys);
         populateClientSelect();
     }
 
@@ -232,7 +258,20 @@
         var isPQNetwork = network.name.indexOf("PostQuantum") > -1;
         setPQMode(isPQNetwork);
         network.onSelect();
-        selectDefaultDerivationTab(isPQNetwork);
+        configureDepinNetwork();
+        var strict = strictEcdsaSelected();
+        DOM.bip32tab.toggleClass("hidden", strict || isPQNetwork);
+        DOM.bip84tab.find("a").text(strict ? "Neurai ECDSA v3" : "BIP84");
+        DOM.useBip38.add(DOM.hardenedAddresses).closest(".checkbox").toggleClass("hidden", strict || isPQNetwork);
+        $("#bip84 .bitcoin-bip84-info").toggleClass("hidden", strict);
+        if (strict) {
+            DOM.bip44tab.add(DOM.bip49tab).add(DOM.bip141tab).addClass("hidden");
+            DOM.bip84account.val($("#depin-account").val());
+            DOM.bip84change.val($("#depin-chain").val());
+            DOM.bip84tab.find("a").tab("show");
+        } else {
+            selectDefaultDerivationTab(isPQNetwork);
+        }
         adjustNetworkForSegwit();
         if (seed != null) {
             seedChanged()
@@ -304,6 +343,7 @@
     }
 
     function phraseChanged() {
+        clearDepinKeys();
         showPending();
         setMnemonicLanguage();
         // Get the mnemonic phrase
@@ -359,6 +399,7 @@
     }
 
     function delayedEntropyChanged() {
+        clearDepinKeys();
         hideValidationError();
         showPending();
         if (entropyChangeTimeoutEvent != null) {
@@ -368,6 +409,7 @@
     }
 
     function pbkdf2RoundsChanged() {
+        clearDepinKeys();
         if (DOM.pbkdf2Rounds.val() == "custom") {
             PBKDF2_ROUNDS = DOM.pbkdf2CustomInput.val();
             DOM.pbkdf2CustomInput.removeClass("hidden");
@@ -458,6 +500,8 @@
         DOM.phraseSplit.val("");
         DOM.passphrase.val("");
         seed = null;
+        clearDepinKeys();
+        DOM.seed.val("");
         if (rootKeyChangedTimeoutEvent != null) {
             clearTimeout(rootKeyChangedTimeoutEvent);
         }
@@ -594,6 +638,17 @@
         clearDerivedKeys();
         clearAddressesList();
         showPending();
+        if (isPQNetwork() && (!seed || !/^[0-9a-f]{128}$/i.test(seed) ||
+                !/^\d+$/.test(DOM.bip100account.val()) || Number(DOM.bip100account.val()) > 0x7fffffff ||
+                !/^[01]$/.test(DOM.bip100change.val()))) {
+            showValidationError("PQ derivation requires a 64-byte BIP39 seed, account 0–2147483647 and chain 0 or 1.");
+            return;
+        }
+        if (strictEcdsaSelected() && (!/^\d+$/.test(DOM.bip84account.val()) ||
+                Number(DOM.bip84account.val()) > 0x7fffffff || !/^[01]$/.test(DOM.bip84change.val()))) {
+            showValidationError("Enter an ECDSA account from 0 to 2147483647 and chain 0 or 1.");
+            return;
+        }
         // Don't show segwit if it's selected but network doesn't support it
         if (segwitSelected() && !networkHasSegwit()) {
             showSegwitUnavailable();
@@ -1201,6 +1256,8 @@
         clearAddressesList();
         var initialAddressCount = parseInt(DOM.rowsToAdd.val());
         displayAddresses(0, initialAddressCount);
+        depinSeed = seed && /^[0-9a-f]{128}$/i.test(seed) ? seed : null;
+        updateDepinKeys();
 
         if (isELA()) {
             displayBip32InfoForELA();
@@ -1229,7 +1286,7 @@
     }
 
     function segwitSelected() {
-        return bip49TabSelected() || bip84TabSelected() || bip141TabSelected();
+        return !strictEcdsaSelected() && (bip49TabSelected() || bip84TabSelected() || bip141TabSelected());
     }
 
     function p2wpkhSelected() {
@@ -1254,8 +1311,9 @@
 
         var self = this;
         this.shouldGenerate = true;
-        var useHardenedAddresses = DOM.hardenedAddresses.prop("checked");
-        var useBip38 = DOM.useBip38.prop("checked");
+        var strict = strictEcdsaSelected();
+        var useHardenedAddresses = !strict && !isPQNetwork() && DOM.hardenedAddresses.prop("checked");
+        var useBip38 = !strict && !isPQNetwork() && DOM.useBip38.prop("checked");
         var bip38password = DOM.bip38Password.val();
         var isSegwit = segwitSelected();
         var segwitAvailable = networkHasSegwit();
@@ -1293,6 +1351,10 @@
                 }
                 // get address
                 var address = keyPair.getAddress().toString();
+                if (strict) {
+                    var destination = NoblePQ.strictDestination(3, keyPair.getPublicKeyBuffer());
+                    address = strictDepinAddress(destination, networks[DOM.network.val()].depin.testnet);
+                }
                 // get privkey
                 var hasPrivkey = !key.isNeutered();
                 var privkey = "NA";
@@ -1437,96 +1499,20 @@
                     }
                 }
 
-                // Neurai PostQuantum (ML-DSA-44 / FIPS 204)
-                if (networks[DOM.network.val()].name.indexOf("Neurai PostQuantum") > -1) {
-                    var hrp = network && network.bech32 ? network.bech32 : libs.bitcoin.networks.neurai_pq.bech32;
-
-                    if (typeof ml_dsa44 !== 'undefined') {
-                        try {
-                            // NIP-022: native PQ-HD derivation m_pq/purpose'/coin'/account'/change'/index'
-                            // Master key is domain-separated from EC tree via "Neurai PQ seed" HMAC key.
-                            var bip100Purpose = parseIntNoNaN(DOM.bip100purpose.val(), 100);
-                            var bip100Coin    = parseIntNoNaN(DOM.bip100coin.val(), 1900);
-                            var bip100Account = parseIntNoNaN(DOM.bip100account.val(), 0);
-                            var bip100Change  = parseIntNoNaN(DOM.bip100change.val(), 0);
-                            var pqSeed32 = nip022_derive(seed, bip100Purpose, bip100Coin, bip100Account, bip100Change, index);
-
-                            // Generate ML-DSA-44 (FIPS 204) KeyPair from NIP-022 derived seed
-                            var pqKeys = ml_dsa44.keygen(pqSeed32);
-
-                            // Get Public Key (1312 bytes for ML-DSA-44)
-                            var pubKeyBytes = pqKeys.publicKey; // Uint8Array
-
-                            // Set Public Key in UI (hex format)
-                            var pubKeyHex = "";
-                            for (var i = 0; i < pubKeyBytes.length; i++) {
-                                var hex = pubKeyBytes[i].toString(16);
-                                if (hex.length < 2) hex = "0" + hex;
-                                pubKeyHex += hex;
-                            }
-                            pubkey = pubKeyHex; // Override the ECDSA public key
-
-                            // Neurai AuthScript v1 address (default PQ template):
-                            // commitment = TaggedHash("NeuraiAuthScript",
-                            //     0x01 || (0x01 || Hash160(0x05 || pq_pubkey)) || SHA256(OP_TRUE))
-                            var useNodeBuffer = (typeof Buffer !== 'undefined' && typeof Buffer.concat === 'function');
-
-                            // pubKeyBuf: wrap Uint8Array pubKeyBytes
-                            var pubKeyBuf = useNodeBuffer ? Buffer.from(pubKeyBytes) : new Uint8Array(pubKeyBytes);
-
-                            // prepend 0x05 header byte to pubKeyBuf
-                            var pubKeyWithHeaderBuf;
-                            if (useNodeBuffer) {
-                                pubKeyWithHeaderBuf = Buffer.concat([Buffer.from([0x05]), pubKeyBuf]);
-                            } else {
-                                pubKeyWithHeaderBuf = new Uint8Array(1 + pubKeyBytes.length);
-                                pubKeyWithHeaderBuf[0] = 0x05;
-                                pubKeyWithHeaderBuf.set(pubKeyBytes, 1);
-                            }
-
-                            var keyHashBuffer = libs.bitcoin.crypto.hash160(pubKeyWithHeaderBuf);
-
-                            // OP_TRUE witness script
-                            var witnessScriptBuf = useNodeBuffer ? Buffer.from([0x51]) : new Uint8Array([0x51]);
-                            var witnessScriptHash = libs.bitcoin.crypto.sha256(witnessScriptBuf);
-
-                            var preimage = [0x01, 0x01];
-                            for (var i = 0; i < keyHashBuffer.length; i++) preimage.push(keyHashBuffer[i]);
-                            for (var i = 0; i < witnessScriptHash.length; i++) preimage.push(witnessScriptHash[i]);
-
-                            // encode tag string to bytes (TextEncoder works in all modern browsers)
-                            var tagBytes = useNodeBuffer
-                                ? Buffer.from('NeuraiAuthScript', 'utf8')
-                                : new TextEncoder().encode('NeuraiAuthScript');
-                            var tagHash = libs.bitcoin.crypto.sha256(tagBytes);
-
-                            var taggedPreimage = [];
-                            for (var i = 0; i < tagHash.length; i++) taggedPreimage.push(tagHash[i]);
-                            for (var i = 0; i < tagHash.length; i++) taggedPreimage.push(tagHash[i]);
-                            for (var i = 0; i < preimage.length; i++) taggedPreimage.push(preimage[i]);
-
-                            var commitmentBuffer = libs.bitcoin.crypto.sha256(
-                                useNodeBuffer ? Buffer.from(taggedPreimage) : new Uint8Array(taggedPreimage)
-                            );
-                            var commitment = [];
-                            for (var i = 0; i < commitmentBuffer.length; i++) commitment.push(commitmentBuffer[i]);
-
-                            // Bech32m encode witness version 1 + 32-byte commitment.
-                            var data5bit = convertBits(commitment, 8, 5, true);
-                            var version = [1];
-                            var data = version.concat(data5bit);
-                            address = bech32m_encode(hrp, data);
-
-                            if (hasPrivkey) {
-                                privkey = "ML-DSA-44 Seed (NIP-022): " + nip022_bytesToHex(pqSeed32);
-                            }
-                            indexText = "m_pq/" + bip100Purpose + "'/" + bip100Coin + "'/" + bip100Account + "'/" + bip100Change + "'/" + index + "'";
-                        } catch (e) {
-                            console.error(e);
-                            address = "Error: " + e.message;
-                        }
-                    } else {
-                        address = "Error: ML-DSA-44 lib missing (noble-pq.js)";
+                if (isPQNetwork()) {
+                    try {
+                        var account = Number(DOM.bip100account.val());
+                        var change = Number(DOM.bip100change.val());
+                        var coin = getBip100CoinForSelectedNetwork();
+                        var result = pqSigningAddress(seed, coin, account, change, index);
+                        address = result.address;
+                        pubkey = nip022_bytesToHex(result.publicKey);
+                        privkey = "ML-DSA-44 Seed (NIP-022): " + nip022_bytesToHex(result.signingSeed);
+                        result.signingSeed.fill(0);
+                        indexText = result.path;
+                    } catch (error) {
+                        address = "Error: " + error.message;
+                        pubkey = privkey = "";
                     }
                 }
 
@@ -1707,6 +1693,7 @@
     }
 
     function clearAddressesList() {
+        clearDepinKeys();
         DOM.addresses.empty();
         DOM.csv.val("");
         stopGenerating();
@@ -2288,7 +2275,127 @@
         return DOM.bip141tab.hasClass("active");
     }
 
-    // PQ network detection helpers
+    function strictEcdsaSelected() {
+        var selected = networks[DOM.network.val()];
+        return !!(selected && selected.depin && selected.depin.strictEcdsa);
+    }
+
+    function pqSigningAddress(seedHex, coin, account, change, index) {
+        if (!Number.isInteger(index) || index < 0 || index > 0x7fffffff) throw new Error("Invalid PQ address index.");
+        if (!/^[0-9a-f]{128}$/i.test(seedHex)) throw new Error("A 64-byte BIP39 seed is required.");
+        var signingSeed = nip022_derive(seedHex, 100, coin, account, change, index);
+        var pair = NoblePQ.ml_dsa44.keygen(signingSeed);
+        var destination = NoblePQ.strictDestination(2, pair.publicKey);
+        pair.secretKey.fill(0);
+        return {
+            address: strictDepinAddress(destination, coin === 1),
+            path: "m_pq/" + [100, coin, account, change, index].join("'/") + "'",
+            destination: destination,
+            publicKey: pair.publicKey,
+            signingSeed: signingSeed
+        };
+    }
+
+    function strictDepinAddress(destination, testnet) {
+        var version = destination[0];
+        var hrp = version === 2 ? "pq" : "nq";
+        return bech32m_encode((testnet ? "t" : "") + hrp,
+            [version].concat(convertBits(destination.subarray(1), 8, 5, true)));
+    }
+
+    // The DePIN panel explicitly identifies the destination its KEM keys use.
+    function configureDepinNetwork() {
+        var config = networks[DOM.network.val()].depin;
+        $("#depin-keys").toggleClass("hidden", !config);
+        var strict = strictEcdsaSelected();
+        $("#depin-suite").closest(".form-group").toggleClass("hidden", strict);
+        if (strict) $("#depin-suite").val(config.suite);
+        var family = $("#depin-family").empty();
+        if (config) {
+            if (config.pq) {
+                family.append(new Option("Neurai PQ · strict ML-DSA-44 (witness v2)", "2"));
+            } else {
+                if (!config.legacy) family.append(new Option("New Neurai · strict ECDSA (witness v3)", "3"));
+                if (!strict) family.append(new Option("Neurai BIP44 · P2PKH", "0"));
+            }
+        }
+        updateDepinKeys();
+    }
+
+    function clearDepinKeys() {
+        depinSeed = null;
+        $("#depin-result").addClass("hidden").find("input, textarea").val("");
+        $("#depin-secret-details").prop("open", false);
+        $("#depin-status").text("");
+    }
+
+    function updateDepinKeys() {
+        var config = networks[DOM.network.val()].depin;
+        var suite = $("#depin-suite").val();
+        $("#depin-settings").toggleClass("hidden", !suite);
+        $("#depin-result").addClass("hidden").find("input, textarea").val("");
+        $("#depin-secret-details").prop("open", false);
+        $("#depin-status").text("");
+        if (!suite || !config) return;
+        try {
+            if (!depinSeed) throw new Error("Enter a BIP39 mnemonic or a 64-byte BIP39 seed.");
+            if (DOM.phrase.val() && Number(PBKDF2_ROUNDS) !== 2048) {
+                throw new Error("Select the standard 2048 BIP39 rounds for DePIN derivation.");
+            }
+            var account = depinNumber("account", 0x7fffffff);
+            var change = depinNumber("chain", 1);
+            var index = depinNumber("index", 0x7fffffff);
+            var rotation = depinNumber("rotation", 0xffffffff);
+            var version = Number($("#depin-family").val());
+            var coin = config.testnet ? 1 : config.legacy ? 0 : 1900;
+            var chainName = config.testnet ? "testnet" : "mainnet";
+            var path, address, destination;
+            if (version === 2) {
+                var pq = pqSigningAddress(depinSeed, coin, account, change, index);
+                destination = pq.destination;
+                address = pq.address;
+                path = pq.path;
+                pq.signingSeed.fill(0);
+            } else {
+                var purpose = version === 3 ? 84 : 44;
+                var params = config.testnet ? libs.bitcoin.networks.neurai_testnet : libs.bitcoin.networks.neurai;
+                var leaf = libs.bitcoin.HDNode.fromSeedHex(depinSeed, params)
+                    .deriveHardened(purpose).deriveHardened(coin).deriveHardened(account).derive(change).derive(index);
+                path = "m/" + purpose + "'/" + coin + "'/" + account + "'/" + change + "/" + index;
+                if (version === 3) {
+                    destination = NoblePQ.strictDestination(3, leaf.getPublicKeyBuffer());
+                } else {
+                    address = leaf.getAddress();
+                    destination = new Uint8Array(21);
+                    destination.set(libs.bitcoin.crypto.hash160(leaf.getPublicKeyBuffer()), 1);
+                }
+            }
+            if (version === 3) {
+                address = strictDepinAddress(destination, config.testnet);
+            }
+            var pair = NoblePQ.receptionKeypair(depinSeed, chainName, destination, suite, rotation);
+            $("#depin-path").val(path);
+            $("#depin-address").val(address);
+            $("#depin-public").val(nip022_bytesToHex(pair.publicKey));
+            $("#depin-private-seed").val(nip022_bytesToHex(pair.seed));
+            pair.seed.fill(0);
+            $("#depin-private").val(nip022_bytesToHex(pair.secretKey));
+            pair.secretKey.fill(0);
+            $("#depin-result").removeClass("hidden");
+        } catch (error) {
+            $("#depin-status").text(error.message);
+        }
+    }
+
+    function depinNumber(field, max) {
+        var input = $("#depin-" + field).val();
+        var value = Number(input);
+        if (!/^\d+$/.test(input) || !Number.isSafeInteger(value) || value > max) {
+            throw new Error("Enter a " + field + " between 0 and " + max + ".");
+        }
+        return value;
+    }
+
     function isPQNetwork() {
         return networks[DOM.network.val()].name.indexOf("Neurai PostQuantum") > -1;
     }
@@ -2397,7 +2504,7 @@
     // Hide/show tabs for PQ mode
     function setPQMode(enabled) {
         if (enabled) {
-            // PQ mode: Show only BIP32 and BIP100
+            // Strict PQ keys use the hardened NIP-022 tree.
             DOM.bip100tab.parent().removeClass("hidden");
             DOM.bip44tab.addClass("hidden");
             DOM.bip49tab.addClass("hidden");
@@ -2429,6 +2536,9 @@
 
     function selectDefaultDerivationTab(isPQNetwork) {
         if (isPQNetwork) {
+            displayBip100Info();
+            DOM.bip100account.val($("#depin-account").val());
+            DOM.bip100change.val($("#depin-chain").val());
             DOM.bip100tab.tab("show");
             return;
         }
@@ -2596,6 +2706,7 @@
         },
         {
             name: "XNA - Neurai",
+            depin: {},
             onSelect: function () {
                 network = libs.bitcoin.networks.neurai;
                 setHdCoin(1900);
@@ -2603,6 +2714,7 @@
         },
         {
             name: "XNA - Neurai Legacy",
+            depin: {legacy: true},
             onSelect: function () {
                 network = libs.bitcoin.networks.neurai_legacy;
                 setHdCoin(0);
@@ -2610,6 +2722,7 @@
         },
         {
             name: "XNA - Neurai PostQuantum",
+            depin: {pq: true},
             onSelect: function () {
                 network = libs.bitcoin.networks.neurai_pq;
                 setHdCoin(1900);
@@ -2618,6 +2731,7 @@
         },
         {
             name: "XNA - Neurai Testnet",
+            depin: {testnet: true},
             onSelect: function () {
                 network = libs.bitcoin.networks.neurai_testnet;
                 setHdCoin(1);
@@ -2625,6 +2739,7 @@
         },
         {
             name: "XNA - Neurai PostQuantum Testnet",
+            depin: {pq: true, testnet: true},
             onSelect: function () {
                 network = libs.bitcoin.networks.neurai_pq_testnet;
                 setHdCoin(1);
@@ -2632,7 +2747,22 @@
                 DOM.bip100change.val(0);
             },
         }
-    ]
+    ];
+
+    // Append presets so existing coin selector values stay stable.
+    [false, true].forEach(function (testnet) {
+        ["", "ML-KEM-512", "ML-KEM-768", "ML-KEM-1024"].forEach(function (suite) {
+            var name = "XNA - Neurai ECDSA" + (testnet ? " Testnet" : "");
+            networks.push({
+                name: name + (suite ? " + " + suite : ""),
+                depin: {strictEcdsa: true, testnet: testnet, suite: suite},
+                onSelect: function () {
+                    network = testnet ? libs.bitcoin.networks.neurai_testnet : libs.bitcoin.networks.neurai;
+                    setHdCoin(testnet ? 1 : 1900);
+                }
+            });
+        });
+    });
 
     var clients = [
         {

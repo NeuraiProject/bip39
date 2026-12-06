@@ -7,13 +7,15 @@
     "test": "tests"
   },
   "scripts": {
+    "build:pq": "esbuild noble-pq-wrapper.js --bundle --format=iife --global-name=NoblePQ --footer:js=\"window.ml_dsa44=NoblePQ.ml_dsa44;\" --outfile=src/js/noble-pq.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@noble/post-quantum": "^0.5.4"
+    "@noble/hashes": "2.4.0",
+    "@noble/post-quantum": "0.7.1"
   },
   "devDependencies": {
     "esbuild": "^0.27.2"

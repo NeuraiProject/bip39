@@ -1931,7 +1931,7 @@ libs.bitcoin.networks.neurai_pq = {
   pubKeyHash: 0x35,
   scriptHash: 0x75,
   wif: 0x80,
-  bech32: 'nq',
+  bech32: 'pq',
 };
 
 libs.bitcoin.networks.neurai_pq_testnet = {
@@ -1943,7 +1943,7 @@ libs.bitcoin.networks.neurai_pq_testnet = {
   pubKeyHash: 0x7f,
   scriptHash: 0x75,
   wif: 0x80,
-  bech32: 'tnq',
+  bech32: 'tpq',
 };
 
 libs.bitcoin.networks.neurai_testnet = {

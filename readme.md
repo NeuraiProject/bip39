@@ -17,10 +17,24 @@ Neurai uses specific parameters for its chain and Post-Quantum (PQ) cryptography
 Neurai integrates Post-Quantum cryptography for enhanced security.
 
 * **Algorithm**: ML-DSA-44 (Dilithium2)
-* **PQ Derivation Path**: `m/100'/1900'/0'/0`
-* **PQ Testnet Derivation Path**: `m/100'/1'/0'/0`
-* **Default PQ Address Template**: `auth_type=0x01`, `witnessScript=OP_TRUE`, commitment = `TaggedHash("NeuraiAuthScript", 0x01 || (0x01 || Hash160(0x05 || pq_pubkey)) || SHA256(OP_TRUE))`
-* **Address Format**: AuthScript witness v1 addresses with a 32-byte commitment. Mainnet addresses start with `nq1...` and testnet addresses start with `tnq1...` (Bech32m)
+* **PQ Derivation Path**: `m_pq/100'/1900'/0'/0'/index'`
+* **PQ Testnet Derivation Path**: `m_pq/100'/1'/0'/0'/index'`
+* **Default PQ Address Template**: `auth_type=0x01`, `witnessScript=OP_TRUE`, commitment = `TaggedHash("NeuraiAuthScript", 0x02 || (0x01 || Hash160(0x05 || pq_pubkey)) || SHA256(OP_TRUE))`
+* **Address Format**: Strict AuthScript witness v2 addresses with a 32-byte commitment. Mainnet addresses start with `pq1z...` and testnet addresses start with `tpq1z...` (Bech32m)
+
+### DePIN reception keys (ML-KEM)
+
+ML-KEM (FIPS 203) is the NIST post-quantum key-encapsulation mechanism. ML-DSA-44 signs transactions. ML-KEM lets a sender establish a shared secret with the holder of a public key, so DePIN messages can be encrypted for the owner of an address. The two use separate key pairs: an ML-KEM key cannot sign, and an address signing key cannot be used with ML-KEM.
+
+The tool derives an ML-KEM key pair for each address from the BIP39 seed. Restoring the mnemonic and passphrase restores the same keys. Select a Neurai network under **Coin**, then choose ML-KEM-512, ML-KEM-768 or ML-KEM-1024 under **DePIN reception keys** together with the address and key rotation. The **XNA - Neurai ECDSA + ML-KEM** presets under **Coin** select both at once. Share only the public key. The 64-byte private seed and the expanded private key can decrypt messages, so keep them secret.
+
+```text
+salt     = "Neurai/DePIN/" || suite || "/receive/v1"
+info     = genesis_hash || destination_id || uint32_be(rotation)
+kem_seed = HKDF-SHA512(IKM = bip39_seed, salt, info, L = 64)   # d || z for ML-KEM.KeyGen
+```
+
+`genesis_hash` is the network's genesis hash in displayed byte order. `destination_id` is `00 || hash160` for P2PKH, `02 || commitment` for strict PQ and `03 || commitment` for strict ECDSA. `tests/depin-recovery-v1.json` contains recovery vectors for the public `abandon … about` test mnemonic. Run `node test-depin-keys.mjs` to check them.
 
 ## Online Version
 

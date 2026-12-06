@@ -298,6 +298,51 @@
                             </select>
                         </div>
                     </div>
+                    <fieldset id="depin-keys">
+                        <div class="form-group">
+                            <label for="depin-suite" class="col-sm-2 control-label">DePIN reception keys</label>
+                            <div class="col-sm-10">
+                                <select id="depin-suite" class="form-control">
+                                    <option value="">Off</option>
+                                    <option>ML-KEM-512</option>
+                                    <option>ML-KEM-768</option>
+                                    <option>ML-KEM-1024</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="depin-settings" class="hidden">
+                            <div class="form-group">
+                                <label for="depin-family" class="col-sm-2 control-label">Address derivation</label>
+                                <div class="col-sm-10"><select id="depin-family" class="form-control"></select></div>
+                            </div>
+                            <div class="form-group">
+                                <div class="col-sm-offset-2 col-sm-10">
+                                    <div class="row">
+                                        <label class="col-sm-3">Account<input id="depin-account" type="number" class="form-control" min="0" max="2147483647" value="0"></label>
+                                        <label class="col-sm-3">Chain<select id="depin-chain" class="form-control"><option value="0">External</option><option value="1">Change</option></select></label>
+                                        <label class="col-sm-3">Address index<input id="depin-index" type="number" class="form-control" min="0" max="2147483647" value="0"></label>
+                                        <label class="col-sm-3">Key rotation<input id="depin-rotation" type="number" class="form-control" min="0" max="4294967295" value="0"></label>
+                                    </div>
+                                    <p class="help-block" id="depin-status" role="status"></p>
+                                    <div id="depin-result" class="hidden">
+                                        <label for="depin-address">Asset address</label>
+                                        <input id="depin-address" class="form-control" readonly>
+                                        <label for="depin-path">Signing key path</label>
+                                        <input id="depin-path" class="form-control" readonly>
+                                        <label for="depin-public">ML-KEM public key (hex)</label>
+                                        <textarea id="depin-public" class="form-control" rows="2" readonly spellcheck="false"></textarea>
+                                        <details id="depin-secret-details">
+                                            <summary>Show ML-KEM private key</summary>
+                                            <label for="depin-private-seed">Private ML-KEM seed (d || z, 64 bytes, hex)</label>
+                                            <textarea id="depin-private-seed" class="private-data form-control" rows="2" readonly spellcheck="false"></textarea>
+                                            <label for="depin-private">Expanded decapsulation key (hex)</label>
+                                            <textarea id="depin-private" class="private-data form-control" rows="2" readonly spellcheck="false"></textarea>
+                                        </details>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </fieldset>
                     <div class="form-group">
                         <label id="root-key-label" for="root-key" class="col-sm-2 control-label">BIP32 Root Key</label>
                         <div class="col-sm-10">
@@ -859,7 +904,7 @@
                             </div>
                             <div class="available">
                                 <div class="col-sm-2"></div>
-                                <div class="col-sm-10">
+                                <div class="col-sm-10 bitcoin-bip84-info">
                                     <p>
                                         For more info see the
                                         <a href="https://github.com/bitcoin/bips/blob/master/bip-0084.mediawiki"
@@ -904,7 +949,7 @@
                                     <label class="col-sm-2 control-label">
                                     </label>
                                     <div class="col-sm-10">
-                                        <p>The account extended keys can be used for importing to most BIP84 compatible
+                                        <p class="bitcoin-bip84-info">The account extended keys can be used for importing to most BIP84 compatible
                                             wallets.</p>
                                     </div>
                                 </div>
